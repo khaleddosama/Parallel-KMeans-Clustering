@@ -92,7 +92,7 @@ public class KMeansParallel implements AutoCloseable {
                 cy[c] = newY;
             }
 
-            if (maxMovement < config.getTolerance()) {
+            if (maxMovement <= config.getTolerance()) {
                 break;
             }
         }
