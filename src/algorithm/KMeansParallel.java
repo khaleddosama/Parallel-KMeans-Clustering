@@ -70,11 +70,9 @@ public class KMeansParallel implements AutoCloseable {
 
         for (int i = 0; i < config.getMaxIterations(); i++) {
 
-            pool.invoke(new KMeansAssignTask(
-                    xs, ys, cx, cy, assignments, 0, n, threshold));
+            pool.invoke(new KMeansAssignTask(xs, ys, cx, cy, assignments, 0, n, threshold));
 
-            Partial p = pool.invoke(new UpdateTask(
-                    xs, ys, assignments, k, 0, n, threshold));
+            Partial p = pool.invoke(new UpdateTask(xs, ys, assignments, k, 0, n, threshold));
 
             maxMovement = 0.0;
 
@@ -100,8 +98,7 @@ public class KMeansParallel implements AutoCloseable {
         }
 
         if (maxMovement != 0.0) {
-            pool.invoke(new KMeansAssignTask(
-                    xs, ys, cx, cy, assignments, 0, n, threshold));
+            pool.invoke(new KMeansAssignTask(xs, ys, cx, cy, assignments, 0, n, threshold));
         }
 
         List<Cluster> result = new ArrayList<>(k);
@@ -135,13 +132,8 @@ public class KMeansParallel implements AutoCloseable {
 
         for (int i = 0; i < restarts; i++) {
 
-            KMeansConfig restartConfig = new KMeansConfig(
-                    config.getK(),
-                    config.getMaxIterations(),
-                    config.getTolerance(),
-                    config.getParallelThreshold(),
-                    config.getRandomSeed() + i
-            );
+            KMeansConfig restartConfig = new KMeansConfig(config.getK(),config.getMaxIterations(),
+                    config.getTolerance(),config.getParallelThreshold(),config.getRandomSeed() + i);
 
             List<Cluster> currentClusters = fit(points, restartConfig);
 
@@ -188,12 +180,8 @@ public class KMeansParallel implements AutoCloseable {
                 continue;
             }
 
-            sse += pool.invoke(new SSETask(
-                    clusterPoints,
-                    cluster.getCentroid(),
-                    0,
-                    clusterPoints.size(),
-                    threshold));
+            sse += pool.invoke(new SSETask(clusterPoints,cluster.getCentroid(),0,
+                    clusterPoints.size(),threshold));
         }
 
         return sse;
@@ -204,18 +192,40 @@ public class KMeansParallel implements AutoCloseable {
         pool.shutdown();
     }
 
-    private List<Cluster> initializeClusters(
-            List<Point> points, KMeansConfig config) {
+    private List<Cluster> initializeClusters(List<Point> points, KMeansConfig config) {
 
         List<Point> seeds = new ArrayList<>(points);
         Collections.shuffle(seeds, new Random(config.getRandomSeed()));
 
         List<Cluster> clusters = new ArrayList<>(config.getK());
 
-        for (int i = 0; i < config.getK(); i++) {
-            Point seed = seeds.get(i);
+        for (Point seed : seeds) {
+            boolean found = false;
 
-            clusters.add(new Cluster(i,new Point(seed.getX(), seed.getY())));
+            for (Cluster cluster : clusters) {
+                Point centroid = cluster.getCentroid();
+
+                if (seed.getX() == centroid.getX()
+                        && seed.getY() == centroid.getY()) {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found) {
+                int id = clusters.size();
+
+                clusters.add(new Cluster(id,
+                        new Point(seed.getX(), seed.getY())));
+            }
+
+            if (clusters.size() == config.getK()) {
+                break;
+            }
+        }
+
+        if (clusters.size() < config.getK()) {
+            throw new IllegalArgumentException("K cannot exceed the number of unique points");
         }
 
         return clusters;
@@ -343,11 +353,9 @@ public class KMeansParallel implements AutoCloseable {
 
             int mid = (start + end)  / 2;
 
-            UpdateTask left = new UpdateTask(
-                    xs, ys, assignments, k, start, mid, threshold);
+            UpdateTask left = new UpdateTask(xs, ys, assignments, k, start, mid, threshold);
 
-            UpdateTask right = new UpdateTask(
-                    xs, ys, assignments, k, mid, end, threshold);
+            UpdateTask right = new UpdateTask(xs, ys, assignments, k, mid, end, threshold);
 
             left.fork();
 
