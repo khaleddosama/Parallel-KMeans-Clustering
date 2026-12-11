@@ -9,12 +9,20 @@ import model.Cluster;
 import model.Point;
 
 public class KMeansSequential {
+    private int lastIterations;
+
+    public int getLastIterations() {
+        return lastIterations;
+    }
+    
     public List<Cluster> fit(List<Point> points, KMeansConfig config) {
         validateInput(points, config);
         List<Cluster> clusters = initializeClusters(points, config);
 
         double maxMovement = 0.0;
+        int iterations = 0;
         for (int iteration = 0; iteration < config.getMaxIterations(); iteration++) {
+            iterations++;
             assignPoints(points, clusters);
 
             maxMovement = 0.0;
@@ -25,7 +33,7 @@ public class KMeansSequential {
                 break;
             }
         }
-
+        lastIterations = iterations;
         if (maxMovement != 0.0) {
             assignPoints(points, clusters);
         }
