@@ -29,7 +29,40 @@ public class KMeansExperiment {
                     runExperiment(points, k, sequential, parallel);
                 }
             }
+            runRestartExperiment(sequential, parallel);
         }
+    }
+
+    private static void runRestartExperiment(KMeansSequential sequential, KMeansParallel parallel) {
+        List<Point> points = generatePoints(100_000);
+        KMeansConfig config = new KMeansConfig(5, 100, 1e-4, 2_000, 42L);
+        int restarts = 5;
+
+        double sequentialSingle = totalSse(sequential.fit(copyPoints(points), config));
+        double parallelSingle = totalSse(parallel.fit(copyPoints(points), config));
+        List<Point> sequentialPoints = copyPoints(points);
+        List<Point> parallelPoints = copyPoints(points);
+
+        long start = System.nanoTime();
+        List<Cluster> sequentialBest = sequential.fitWithRestarts(sequentialPoints, config, restarts);
+        double sequentialMs = (System.nanoTime() - start) / 1_000_000.0;
+
+        start = System.nanoTime();
+        List<Cluster> parallelBest = parallel.fitWithRestarts(parallelPoints, config, restarts);
+        double parallelMs = (System.nanoTime() - start) / 1_000_000.0;
+
+        double sequentialSse = totalSse(sequentialBest);
+        double parallelSse = totalSse(parallelBest);
+        System.out.println("\nRandom restarts bonus (100,000 points, K=5, seeds 42-46)");
+        System.out.printf("%-12s %18s %18s %16s %16s%n",
+                "Algorithm", "Single-run SSE", "Best restart SSE", "Restart time (ms)", "SSE improvement");
+        System.out.printf(Locale.ROOT, "%-12s %18.10e %18.10e %16.3f %15.4f%%%n",
+                "Sequential", sequentialSingle, sequentialSse, sequentialMs,
+                100.0 * (sequentialSingle - sequentialSse) / sequentialSingle);
+        System.out.printf(Locale.ROOT, "%-12s %18.10e %18.10e %16.3f %15.4f%%%n",
+                "Parallel", parallelSingle, parallelSse, parallelMs,
+                100.0 * (parallelSingle - parallelSse) / parallelSingle);
+        System.out.printf(Locale.ROOT, "Restart speedup (five vs five): %.3fx%n", sequentialMs / parallelMs);
     }
 
     private static void runExperiment(List<Point> points, int k,

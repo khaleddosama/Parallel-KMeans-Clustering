@@ -32,6 +32,42 @@ public class KMeansSequential {
         return clusters;
     }
 
+    public List<Cluster> fitWithRestarts(List<Point> points, KMeansConfig config, int restarts) {
+        if (config == null) {
+            throw new IllegalArgumentException("Invalid config");
+        }
+        if (restarts <= 0) {
+            throw new IllegalArgumentException("Restarts must be positive");
+        }
+
+        List<Cluster> bestClusters = null;
+        double bestSSE = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < restarts; i++) {
+            KMeansConfig restartConfig = new KMeansConfig(config.getK(), config.getMaxIterations(),
+                    config.getTolerance(), config.getParallelThreshold(), config.getRandomSeed() + i);
+            List<Cluster> clusters = fit(points, restartConfig);
+            double sse = 0.0;
+            for (Cluster cluster : clusters) {
+                sse += cluster.computeSSE();
+            }
+            if (sse < bestSSE) {
+                bestSSE = sse;
+                bestClusters = clusters;
+            }
+        }
+
+        if (bestClusters == null) {
+            throw new IllegalStateException("No valid clustering result found");
+        }
+        // Later attempts overwrite the labels on the same point objects.
+        for (Cluster cluster : bestClusters) {
+            for (Point point : cluster.getPoints()) {
+                point.setClusterId(cluster.getId());
+            }
+        }
+        return bestClusters;
+    }
+
     protected List<Cluster> initializeClusters(List<Point> points, KMeansConfig config) {
         List<Point> shuffledPoints = new ArrayList<>(points);
         Collections.shuffle(shuffledPoints, new Random(config.getRandomSeed()));
