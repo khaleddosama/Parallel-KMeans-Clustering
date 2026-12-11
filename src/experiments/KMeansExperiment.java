@@ -17,9 +17,13 @@ public class KMeansExperiment {
     private static final int RUNS = 3;
 
     public static void main(String[] args) {
-        System.out.printf(Locale.ROOT, "%10s %3s %16s %14s %9s %19s %26s %10s%n",
-                "Points", "K", "Sequential (ms)", "Parallel (ms)", "Speedup",
-                "Sequential SSE", "Parallel SSE", "Mismatches");
+        System.out.printf(Locale.ROOT,
+
+                        "%10s %3s %16s %14s %9s %10s %10s %12s %12s %19s %19s %16s %12s%n",
+                        "Points", "K", "Sequential (ms)", "Parallel (ms)", "Speedup",
+                        "Seq Iters", "Par Iters", "Seq ms/iter", "Par ms/iter",
+                        "Sequential SSE", "Parallel SSE", "Max Mismatches", "SSE Check");
+
 
         KMeansSequential sequential = new KMeansSequential();
         try (KMeansParallel parallel = new KMeansParallel()) {
@@ -76,6 +80,9 @@ public class KMeansExperiment {
         double[] sequentialSse = new double[RUNS];
         double[] parallelSse = new double[RUNS];
         int mismatches = 0;
+        int maxMismatches = 0;
+        int[] sequentialIterations = new int[RUNS];
+        int[] parallelIterations = new int[RUNS];
         boolean sseDiffers = false;
 
         for (int run = 0; run < RUNS; run++) {
@@ -85,29 +92,38 @@ public class KMeansExperiment {
             long start = System.nanoTime();
             List<Cluster> sequentialClusters = sequential.fit(sequentialPoints, config);
             sequentialTimes[run] = System.nanoTime() - start;
+            sequentialIterations[run] = sequential.getLastIterations();
 
             start = System.nanoTime();
             List<Cluster> parallelClusters = parallel.fit(parallelPoints, config);
             parallelTimes[run] = System.nanoTime() - start;
+            parallelIterations[run] = parallel.getLastIterations();
 
             sequentialSse[run] = totalSse(sequentialClusters);
             parallelSse[run] = totalSse(parallelClusters);
+            
             double tolerance = 1e-9 + 1e-12 * Math.max(sequentialSse[run], parallelSse[run]);
             if (Math.abs(sequentialSse[run] - parallelSse[run]) > tolerance) {
                 sseDiffers = true;
             }
+           mismatches = 0;
 
             for (int i = 0; i < points.size(); i++) {
                 if (sequentialPoints.get(i).getClusterId() != parallelPoints.get(i).getClusterId()) {
                     mismatches++;
                 }
             }
+
+            maxMismatches = Math.max(maxMismatches, mismatches);
         }
 
         Arrays.sort(sequentialTimes);
         Arrays.sort(parallelTimes);
         Arrays.sort(sequentialSse);
         Arrays.sort(parallelSse);
+        Arrays.sort(sequentialIterations);
+        Arrays.sort(parallelIterations);
+        
         if (sequentialTimes[0] <= 0 || parallelTimes[0] <= 0) {
             throw new IllegalStateException("Expected positive fit times");
         }
@@ -115,9 +131,20 @@ public class KMeansExperiment {
         int middle = RUNS / 2;
         double sequentialMs = sequentialTimes[middle] / 1_000_000.0;
         double parallelMs = parallelTimes[middle] / 1_000_000.0;
-        System.out.printf(Locale.ROOT, "%,10d %3d %16.3f %14.3f %8.3fx %19.12e %19.12e%-7s %10d%n",
+        
+        double sequentialMsPerIteration =
+                sequentialMs / sequentialIterations[middle];
+        double parallelMsPerIteration =
+                parallelMs / parallelIterations[middle];
+
+        System.out.printf(Locale.ROOT,
+                "%,10d %3d %16.3f %14.3f %8.3fx %10d %10d %12.6f %12.6f %19.12e %19.12e %16d %12s%n",
                 points.size(), k, sequentialMs, parallelMs, sequentialMs / parallelMs,
-                sequentialSse[middle], parallelSse[middle], sseDiffers ? " (diff)" : "", mismatches);
+                sequentialIterations[middle], parallelIterations[middle],
+                sequentialMsPerIteration, parallelMsPerIteration,
+                sequentialSse[middle], parallelSse[middle], maxMismatches,
+                sseDiffers ? "DIFF" : "OK");
+        
     }
 
     private static List<Point> generatePoints(int count) {
