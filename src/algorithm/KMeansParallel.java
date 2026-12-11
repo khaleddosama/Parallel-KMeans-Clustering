@@ -14,6 +14,7 @@ import model.Point;
 public class KMeansParallel implements AutoCloseable {
 
     private final ForkJoinPool pool;
+    private int lastIterations;
 
     public KMeansParallel(int parallelism) {
         this.pool = new ForkJoinPool(parallelism);
@@ -21,6 +22,9 @@ public class KMeansParallel implements AutoCloseable {
 
     public KMeansParallel() {
         this(Runtime.getRuntime().availableProcessors());
+    }
+     public int getLastIterations() {
+        return lastIterations;
     }
 
     public List<Cluster> fit(List<Point> points, KMeansConfig config) {
@@ -67,8 +71,10 @@ public class KMeansParallel implements AutoCloseable {
 
         int[] assignments = new int[n];
         double maxMovement = 0.0;
+        int iterations = 0;
 
         for (int i = 0; i < config.getMaxIterations(); i++) {
+            iterations++;
 
             pool.invoke(new KMeansAssignTask(xs, ys, cx, cy, assignments, 0, n, threshold));
 
@@ -96,7 +102,7 @@ public class KMeansParallel implements AutoCloseable {
                 break;
             }
         }
-
+        lastIterations = iterations;
         if (maxMovement != 0.0) {
             pool.invoke(new KMeansAssignTask(xs, ys, cx, cy, assignments, 0, n, threshold));
         }
